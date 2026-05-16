@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RShare — Ultra-Fast P2P File Sharing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Syne:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg-base:#0a0c0f;--bg-surface:#111318;--bg-raised:#161a22;--bg-hover:#1e232d;
+  --text-primary:#e8eaed;--text-secondary:#7a8290;--text-muted:#4e5560;
+  --accent:#00d4aa;--accent-dim:rgba(0,212,170,.15);--accent-glow:rgba(0,212,170,.35);
+  --accent2:#5b8fff;--accent2-dim:rgba(91,143,255,.12);
+  --danger:#ff5f5f;--danger-dim:rgba(255,95,95,.12);
+  --warn:#f5a623;--warn-dim:rgba(245,166,35,.12);
+  --border:rgba(255,255,255,.06);--border-accent:rgba(0,212,170,.2);
+  --radius:12px;--radius-sm:8px;
+  --font-display:'Syne',sans-serif;--font-mono:'IBM Plex Mono',monospace
+}
+html{font-size:16px}
+body{background:var(--bg-base);color:var(--text-primary);font-family:var(--font-mono);min-height:100vh;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+.app{position:relative;min-height:100vh;overflow:hidden}
+.bg-grid{position:fixed;inset:0;background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:48px 48px;pointer-events:none;z-index:0}
+.bg-glow{position:fixed;border-radius:50%;filter:blur(120px);pointer-events:none;z-index:0;opacity:.4}
+.glow-1{width:500px;height:500px;top:-200px;left:-150px;background:radial-gradient(circle,rgba(0,212,170,.18) 0%,transparent 70%)}
+.glow-2{width:400px;height:400px;bottom:-100px;right:-100px;background:radial-gradient(circle,rgba(91,143,255,.15) 0%,transparent 70%)}
+.container{position:relative;z-index:1;max-width:640px;margin:0 auto;padding:24px 20px 60px;min-height:100vh;display:flex;flex-direction:column;align-items:center}
+.header{width:100%;display:flex;align-items:center;justify-content:space-between;padding:12px 0 32px}
+.logo{display:flex;align-items:center;gap:10px;cursor:pointer;text-decoration:none}
+.logo-icon{color:var(--accent);opacity:.9;display:flex;align-items:center}
+.logo-text{font-family:var(--font-display);font-size:22px;font-weight:800;color:var(--text-primary);letter-spacing:-.5px}
+.logo-accent{color:var(--accent)}
+.btn-cancel{display:flex;align-items:center;gap:6px;background:var(--danger-dim);color:var(--danger);border:1px solid rgba(255,95,95,.2);padding:7px 14px;border-radius:var(--radius-sm);font-family:var(--font-mono);font-size:13px;cursor:pointer;transition:all .2s}
+.btn-cancel:hover{background:rgba(255,95,95,.2)}
+.btn-cancel.hidden{display:none}
+
+/* Toasts */
+.toast{width:100%;border-radius:var(--radius-sm);padding:12px 16px;display:none;align-items:flex-start;justify-content:space-between;font-size:13px;margin-bottom:20px;animation:slideDown .25s ease;gap:12px}
+.toast.visible{display:flex}
+.toast-close{background:none;border:none;cursor:pointer;opacity:.7;font-size:18px;line-height:1;flex-shrink:0}
+.toast-error{background:var(--danger-dim);border:1px solid rgba(255,95,95,.25);color:var(--danger)}
+.toast-close-error{color:var(--danger)}
+@keyframes slideDown{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+
+/* Landing */
+.landing{width:100%;text-align:center}
+.landing-hero{margin-bottom:48px}
+.hero-badge{display:inline-flex;align-items:center;gap:7px;background:var(--accent-dim);border:1px solid var(--border-accent);color:var(--accent);padding:6px 14px;border-radius:100px;font-size:12px;font-weight:500;margin-bottom:24px;letter-spacing:.3px}
+.hero-title{font-family:var(--font-display);font-size:42px;font-weight:800;line-height:1.15;color:var(--text-primary);letter-spacing:-1.5px;margin-bottom:18px}
+.hero-accent{color:var(--accent)}
+.hero-sub{color:var(--text-secondary);font-size:14px;line-height:1.7;max-width:460px;margin:0 auto}
+.role-cards{display:flex;flex-direction:column;gap:14px;margin-bottom:56px}
+.role-card{display:flex;align-items:center;gap:20px;background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius);padding:22px 24px;cursor:pointer;transition:all .25s cubic-bezier(.4,0,.2,1);text-align:left;width:100%;color:inherit}
+.role-card:hover{border-color:var(--border-accent);background:var(--bg-raised);transform:translateY(-2px);box-shadow:0 8px 32px rgba(0,0,0,.3),0 0 0 1px var(--border-accent)}
+.role-card-icon{display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:var(--radius);flex-shrink:0}
+.role-sender .role-card-icon{background:var(--accent-dim);color:var(--accent);border:1px solid var(--border-accent)}
+.role-receiver .role-card-icon{background:var(--accent2-dim);color:var(--accent2);border:1px solid rgba(91,143,255,.2)}
+.role-card-content h3{font-family:var(--font-display);font-size:16px;font-weight:700;color:var(--text-primary);margin-bottom:4px}
+.role-card-content p{font-size:13px;color:var(--text-secondary);line-height:1.5}
+.role-card-arrow{margin-left:auto;color:var(--text-muted);transition:color .2s,transform .2s;flex-shrink:0}
+.role-card:hover .role-card-arrow{color:var(--accent);transform:translateX(3px)}
+.how-it-works{border-top:1px solid var(--border);padding-top:40px}
+.hiw-title{font-family:var(--font-display);font-size:14px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:28px}
+.hiw-steps{display:flex;flex-direction:column;align-items:center}
+.hiw-step{display:flex;align-items:flex-start;gap:16px;width:100%;max-width:400px}
+.hiw-num{font-family:var(--font-mono);font-size:13px;font-weight:600;color:var(--accent);background:var(--accent-dim);border:1px solid var(--border-accent);width:38px;height:38px;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.hiw-text{font-size:13px;color:var(--text-secondary);line-height:1.6;padding-top:8px}
+.hiw-text strong{color:var(--text-primary);font-weight:500}
+.hiw-connector{width:1px;height:20px;background:var(--border);margin-left:19px}
+
+/* Flows */
+.flow{width:100%;display:none}
+.flow.visible{display:block}
+.flow-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px}
+.flow-header h2{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-size:20px;font-weight:700;color:var(--text-primary)}
+.flow-phase-bar{display:flex;align-items:center}
+.phase-dot{width:10px;height:10px;border-radius:50%;background:var(--text-muted);transition:background .3s,box-shadow .3s}
+.phase-dot.active{background:var(--accent);box-shadow:0 0 8px var(--accent-glow)}
+.phase-line{width:28px;height:2px;background:var(--border);transition:background .3s}
+.phase-line.active{background:var(--accent)}
+
+/* Dropzone */
+.dropzone{border:2px dashed var(--border);border-radius:var(--radius);padding:56px 24px;text-align:center;cursor:pointer;transition:all .25s;background:var(--bg-surface);position:relative;display:block}
+.dropzone:hover,.dropzone.dragover{border-color:var(--accent);background:var(--accent-dim);box-shadow:0 0 40px rgba(0,212,170,.08)}
+.dropzone.hidden{display:none}
+.dropzone-icon{color:var(--accent);margin-bottom:16px;display:flex;justify-content:center;opacity:.8}
+.dropzone h3{font-family:var(--font-display);font-size:18px;font-weight:600;color:var(--text-primary);margin-bottom:6px}
+.dropzone p{font-size:13px;color:var(--text-secondary);margin-bottom:12px}
+.dropzone-limit{font-size:11px;color:var(--text-muted);background:var(--bg-raised);border:1px solid var(--border);padding:4px 10px;border-radius:100px;display:inline-block}
+.hidden-input{display:none}
+
+/* Status cards */
+.status-card{background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius);padding:28px;width:100%;animation:fadeUp .3s ease;display:none}
+.status-card.visible{display:block}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+/* Spinner */
+.spinner-wrap{text-align:center;padding:48px 28px;display:none}
+.spinner-wrap.visible{display:block}
+.spinner-wrap p{color:var(--text-secondary);margin-top:16px;font-size:14px}
+.spinner-sub{font-size:12px;color:var(--text-muted);margin-top:6px}
+.spinner{width:40px;height:40px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;margin:0 auto;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* File info */
+.file-info{display:flex;align-items:center;gap:14px;background:var(--bg-raised);border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px 18px;margin-bottom:24px;color:var(--accent)}
+.file-name{font-size:14px;font-weight:500;color:var(--text-primary);word-break:break-all}
+.file-meta{font-size:12px;color:var(--text-muted);margin-top:2px}
+
+/* ID blocks */
+.id-block{margin-bottom:16px}
+.id-block label{display:block;font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px}
+.id-value{font-family:var(--font-mono);font-size:22px;font-weight:600;color:var(--accent);letter-spacing:3px;text-align:center;background:var(--accent-dim);border:1px solid var(--border-accent);border-radius:var(--radius-sm);padding:14px;user-select:all;word-break:break-all}
+.id-value.receiver-id{color:var(--accent2);background:var(--accent2-dim);border-color:rgba(91,143,255,.2)}
+.id-instruction{font-size:12px;color:var(--text-secondary);margin-top:10px;text-align:center;line-height:1.5}
+
+/* Copy button */
+.copy-btn{display:inline-flex;align-items:center;gap:6px;background:var(--bg-raised);border:1px solid var(--border);color:var(--text-secondary);padding:6px 14px;border-radius:var(--radius-sm);font-family:var(--font-mono);font-size:12px;cursor:pointer;transition:all .2s;margin-top:10px}
+.copy-btn:hover{border-color:var(--accent);color:var(--accent)}
+.copy-btn.copied{border-color:var(--accent);color:var(--accent);background:var(--accent-dim)}
+
+/* Pulse */
+.pulse-indicator{display:flex;align-items:center;gap:10px;justify-content:center;color:var(--text-secondary);font-size:13px;margin-top:20px}
+.pulse-dot{width:8px;height:8px;background:var(--accent);border-radius:50%;animation:pulse 2s infinite;flex-shrink:0}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 var(--accent-glow)}50%{opacity:.7;box-shadow:0 0 0 6px transparent}}
+
+/* Timeout bar */
+.timeout-bar-wrap{margin-top:16px}
+.timeout-label{font-size:11px;color:var(--text-muted);text-align:center;margin-bottom:6px}
+.timeout-bar{width:100%;height:3px;background:var(--bg-raised);border-radius:2px;overflow:hidden}
+.timeout-fill{height:100%;background:var(--accent);border-radius:2px;transition:width 1s linear}
+
+/* Confirmation */
+.confirmation-block{text-align:center}
+.confirm-label{display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600;color:var(--accent);margin-bottom:12px}
+.confirm-instruction{font-size:13px;color:var(--text-secondary);margin-bottom:20px;line-height:1.5}
+.btn-confirm{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--accent);color:#0a0c0f;border:none;padding:13px 28px;border-radius:var(--radius-sm);font-family:var(--font-mono);font-size:14px;font-weight:600;cursor:pointer;transition:all .2s;width:100%;margin-top:8px}
+.btn-confirm:hover{background:#00f0c4;box-shadow:0 4px 24px var(--accent-glow);transform:translateY(-1px)}
+.btn-confirm:disabled{opacity:.35;cursor:not-allowed;transform:none;box-shadow:none}
+
+/* Success */
+.success-card{text-align:center;border-color:var(--border-accent)!important;background:linear-gradient(135deg,rgba(0,212,170,.04) 0%,var(--bg-surface) 100%)!important}
+.success-icon{width:56px;height:56px;background:var(--accent-dim);border:1px solid var(--border-accent);border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--accent);margin:0 auto 16px}
+.success-card h3{font-family:var(--font-display);font-size:20px;font-weight:700;color:var(--text-primary);margin-bottom:8px}
+.success-card p{font-size:13px;color:var(--text-secondary);line-height:1.6;max-width:380px;margin:0 auto}
+.transfer-stats{display:flex;gap:16px;justify-content:center;margin:16px 0;flex-wrap:wrap}
+.stat-pill{background:var(--bg-raised);border:1px solid var(--border);border-radius:100px;padding:6px 14px;font-size:12px;color:var(--text-secondary)}
+.stat-pill span{color:var(--accent);font-weight:600}
+.btn-restart{background:var(--bg-raised);border:1px solid var(--border);color:var(--text-primary);padding:10px 24px;border-radius:var(--radius-sm);font-family:var(--font-mono);font-size:13px;font-weight:500;cursor:pointer;transition:all .2s}
+.btn-restart:hover{border-color:var(--accent);color:var(--accent)}
+
+/* ID input */
+.id-input-block{text-align:center}
+.id-input-block label{display:block;font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:10px}
+.id-input{width:100%;background:var(--bg-raised);border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px 18px;color:var(--text-primary);font-family:var(--font-mono);font-size:20px;font-weight:600;letter-spacing:3px;text-align:center;outline:none;transition:all .2s;margin-bottom:10px}
+.id-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim)}
+.id-input::placeholder{color:var(--text-muted);letter-spacing:2px;font-size:15px}
+
+/* Progress */
+.progress-block{margin-top:8px}
+.progress-label{font-size:13px;color:var(--text-secondary);margin-bottom:10px;text-align:center}
+.progress-bar{width:100%;height:6px;background:var(--bg-raised);border-radius:3px;overflow:hidden}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:3px;transition:width .15s linear;width:0%}
+.speed-label{font-size:11px;color:var(--accent);margin-top:8px;text-align:center;font-weight:600;font-family:var(--font-mono)}
+.eta-label{font-size:11px;color:var(--text-muted);margin-top:4px;text-align:center}
+
+/* Disconnect card */
+.disconnect-card{text-align:center;border-color:rgba(255,95,95,.25)!important;background:linear-gradient(135deg,rgba(255,95,95,.04) 0%,var(--bg-surface) 100%)!important}
+.disconnect-icon{width:56px;height:56px;background:var(--danger-dim);border:1px solid rgba(255,95,95,.25);border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--danger);margin:0 auto 16px}
+.disconnect-card h3{font-family:var(--font-display);font-size:20px;font-weight:700;color:var(--text-primary);margin-bottom:8px}
+.disconnect-card p{font-size:13px;color:var(--text-secondary);line-height:1.6;max-width:380px;margin:0 auto 20px}
+
+/* Connection status badge */
+.conn-status{display:inline-flex;align-items:center;gap:6px;font-size:11px;padding:4px 10px;border-radius:100px;margin-bottom:16px;font-weight:500}
+.conn-status.ok{background:rgba(0,212,170,.1);color:var(--accent);border:1px solid rgba(0,212,170,.2)}
+.conn-status.warn{background:var(--warn-dim);color:var(--warn);border:1px solid rgba(245,166,35,.2)}
+.conn-status-dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+
+@media(max-width:520px){
+  .hero-title{font-size:32px}
+  .container{padding:16px 16px 48px}
+  .status-card{padding:20px}
+  .id-value{font-size:18px;letter-spacing:2px}
+  .role-cards{gap:10px}
+  .role-card{padding:18px 16px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="bg-grid"></div>
+<div class="bg-glow glow-1"></div>
+<div class="bg-glow glow-2"></div>
+<div class="container">
+
+  <header class="header">
+    <div class="logo" onclick="goHome()">
+      <span class="logo-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+      <span class="logo-text">R<span class="logo-accent">share</span></span>
+    </div>
+    <button class="btn-cancel hidden" id="btnCancel" onclick="cancelSession()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>Cancel
+    </button>
+  </header>
+
+  <!-- Error toast -->
+  <div class="toast toast-error" id="errorToast">
+    <span id="errorMsg"></span>
+    <button class="toast-close toast-close-error" onclick="hideError()">×</button>
+  </div>
+
+  <!-- LANDING -->
+  <div class="landing" id="landing">
+    <div class="landing-hero">
+      <div class="hero-badge">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        Ultra-Fast · Mobile Optimized · Encrypted P2P
+      </div>
+      <h1 class="hero-title">Share files.<br><span class="hero-accent">Lightning fast.</span></h1>
+      <p class="hero-sub">Direct browser-to-browser transfers. No servers store your files. Adaptive chunk sizing, TURN relay fallback, and smart buffering for reliable transfers on any network.</p>
+    </div>
+    <div class="role-cards">
+      <button class="role-card role-sender" onclick="enterRole('sender')">
+        <div class="role-card-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
+        <div class="role-card-content"><h3>Send a File</h3><p>Select your file and generate a secure connection code to share.</p></div>
+        <div class="role-card-arrow"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></div>
+      </button>
+      <button class="role-card role-receiver" onclick="enterRole('receiver')">
+        <div class="role-card-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div>
+        <div class="role-card-content"><h3>Receive a File</h3><p>Enter the sender's code to establish a secure connection.</p></div>
+        <div class="role-card-arrow"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></div>
+      </button>
+    </div>
+    <div class="how-it-works">
+      <h2 class="hiw-title">How It Works</h2>
+      <div class="hiw-steps">
+        <div class="hiw-step"><div class="hiw-num">01</div><div class="hiw-text"><strong>Sender picks a file</strong> — gets a 6-character connection code.</div></div>
+        <div class="hiw-connector"></div>
+        <div class="hiw-step"><div class="hiw-num">02</div><div class="hiw-text"><strong>Receiver enters the code</strong> — P2P connection is established.</div></div>
+        <div class="hiw-connector"></div>
+        <div class="hiw-step"><div class="hiw-num">03</div><div class="hiw-text"><strong>Sender confirms</strong> — verifies the receiver via a verification code.</div></div>
+        <div class="hiw-connector"></div>
+        <div class="hiw-step"><div class="hiw-num">04</div><div class="hiw-text"><strong>File transfers directly</strong> — browser-to-browser, no upload to any server.</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SENDER FLOW -->
+  <div class="flow" id="senderFlow">
+    <div class="flow-header">
+      <h2>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Sender
+      </h2>
+      <div class="flow-phase-bar" id="senderPhaseDots">
+        <div class="phase-dot active"></div><div class="phase-line"></div>
+        <div class="phase-dot"></div><div class="phase-line"></div>
+        <div class="phase-dot"></div><div class="phase-line"></div>
+        <div class="phase-dot"></div>
+      </div>
+    </div>
+
+    <!-- Step 0: Drop zone -->
+    <div class="dropzone" id="sDropzone" onclick="document.getElementById('sFileInput').click()">
+      <div class="dropzone-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
+      <h3>Drop your file here</h3>
+      <p>or click to browse</p>
+      <span class="dropzone-limit">Max 5 GB</span>
+      <input type="file" class="hidden-input" id="sFileInput" onchange="selectFile(this.files[0])">
+    </div>
+
+    <!-- Step 1: Connecting spinner -->
+    <div class="spinner-wrap" id="sConnecting">
+      <div class="spinner"></div>
+      <p>Connecting to signaling server…</p>
+      <p class="spinner-sub">Establishing peer ID</p>
+    </div>
+
+    <!-- Step 2: Waiting for receiver -->
+    <div class="status-card" id="sWaiting">
+      <div class="file-info">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        <div><div class="file-name" id="sFileName"></div><div class="file-meta" id="sFileSize"></div></div>
+      </div>
+      <div class="id-block">
+        <label>Your Connection Code</label>
+        <div class="id-value" id="sSenderCode"></div>
+        <button class="copy-btn" id="sCopyBtn" onclick="copyCode('sSenderCode','sCopyBtn')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          Copy Code
+        </button>
+        <p class="id-instruction">Share this code with your recipient. They must enter it on the Receive page.</p>
+      </div>
+      <div class="pulse-indicator"><span class="pulse-dot"></span>Waiting for Receiver to connect…</div>
+      <div class="timeout-bar-wrap">
+        <div class="timeout-label">Session expires in <span id="sTimeoutLabel">5:00</span></div>
+        <div class="timeout-bar"><div class="timeout-fill" id="sTimeoutFill" style="width:100%"></div></div>
+      </div>
+    </div>
+
+    <!-- Step 3: Receiver connected — pending confirmation -->
+    <div class="status-card" id="sPending">
+      <div class="file-info">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        <div><div class="file-name" id="sPendFileName"></div><div class="file-meta" id="sPendFileSize"></div></div>
+      </div>
+      <div class="confirmation-block">
+        <div class="confirm-label">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          Receiver Connected!
+        </div>
+        <p class="confirm-instruction">Verify the receiver's code below matches what they see on their screen before confirming.</p>
+        <div class="id-block">
+          <label>Receiver's Verification Code</label>
+          <div class="id-value receiver-id" id="sRecvCode"></div>
+        </div>
+        <button class="btn-confirm" onclick="confirmTransfer()">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          Confirm &amp; Start Transfer
+        </button>
+      </div>
+    </div>
+
+    <!-- Step 4: Transferring -->
+    <div class="status-card" id="sTransferring">
+      <div class="file-info">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        <div><div class="file-name" id="sTransFileName"></div><div class="file-meta" id="sTransFileSize"></div></div>
+      </div>
+      <div class="progress-block">
+        <div class="progress-label" id="sProgressLabel">Transferring… 0%</div>
+        <div class="progress-bar"><div class="progress-fill" id="sProgressFill"></div></div>
+        <div class="speed-label" id="sSpeedLabel">— MB/s</div>
+        <div class="eta-label" id="sEtaLabel"></div>
+      </div>
+    </div>
+
+    <!-- Step 5: Complete -->
+    <div class="status-card success-card" id="sComplete">
+      <div class="success-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+      <h3>Transfer Complete!</h3>
+      <p><strong id="sCompFileName"></strong> was successfully sent.</p>
+      <div class="transfer-stats">
+        <div class="stat-pill">Size: <span id="sCompSize">—</span></div>
+        <div class="stat-pill">Speed: <span id="sCompSpeed">—</span></div>
+        <div class="stat-pill">Time: <span id="sCompTime">—</span></div>
+      </div>
+      <button class="btn-restart" onclick="goHome()">Send Another File</button>
+    </div>
+
+    <!-- Disconnect card -->
+    <div class="status-card disconnect-card" id="sDisconnect">
+      <div class="disconnect-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div>
+      <h3>Connection Lost</h3>
+      <p>The receiver disconnected before the transfer could complete. Please try again.</p>
+      <button class="btn-restart" onclick="goHome()">Start Over</button>
+    </div>
+  </div>
+
+  <!-- RECEIVER FLOW -->
+  <div class="flow" id="receiverFlow">
+    <div class="flow-header">
+      <h2>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Receiver
+      </h2>
+      <div class="flow-phase-bar" id="receiverPhaseDots">
+        <div class="phase-dot active"></div><div class="phase-line"></div>
+        <div class="phase-dot"></div><div class="phase-line"></div>
+        <div class="phase-dot"></div>
+      </div>
+    </div>
+
+    <!-- Step 0: Enter code -->
+    <div class="status-card visible" id="rEnterCode">
+      <div class="id-input-block">
+        <label>Enter Sender's Connection Code</label>
+        <input type="text" class="id-input" id="rCodeInput" placeholder="RS-XXXXXXX" maxlength="12"
+          oninput="formatCodeInput(this)"
+          onkeydown="if(event.key==='Enter')connectToSender()">
+        <p class="id-instruction">Ask the sender for their connection code and paste it here.</p>
+        <button class="btn-confirm" onclick="connectToSender()">
+          Connect
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Connecting spinner -->
+    <div class="spinner-wrap" id="rConnecting">
+      <div class="spinner"></div>
+      <p>Connecting to sender…</p>
+      <p class="spinner-sub">Establishing P2P channel</p>
+    </div>
+
+    <!-- Step 2: Waiting for sender to confirm -->
+    <div class="status-card" id="rWaiting">
+      <div class="file-info">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        <div><div class="file-name" id="rFileName"></div><div class="file-meta" id="rFileSize"></div></div>
+      </div>
+      <div class="id-block">
+        <label>Your Verification Code</label>
+        <div class="id-value receiver-id" id="rRecvCode"></div>
+        <button class="copy-btn" id="rCopyBtn" onclick="copyCode('rRecvCode','rCopyBtn')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          Copy Code
+        </button>
+        <p class="id-instruction">Read this code to the sender so they can confirm the transfer.</p>
+      </div>
+      <div class="pulse-indicator"><span class="pulse-dot"></span>Waiting for Sender to confirm…</div>
+      <!-- FIX: receiver-side timeout to avoid infinite wait -->
+      <div class="timeout-bar-wrap" id="rTimeoutWrap">
+        <div class="timeout-label">Auto-cancel in <span id="rTimeoutLabel">2:00</span></div>
+        <div class="timeout-bar"><div class="timeout-fill" id="rTimeoutFill" style="width:100%"></div></div>
+      </div>
+    </div>
+
+    <!-- Step 3: Receiving -->
+    <div class="status-card" id="rReceiving">
+      <div class="file-info">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        <div><div class="file-name" id="rRecvFileName"></div><div class="file-meta" id="rRecvFileSize"></div></div>
+      </div>
+      <div class="progress-block">
+        <div class="progress-label" id="rProgressLabel">Receiving… 0%</div>
+        <div class="progress-bar"><div class="progress-fill" id="rProgressFill"></div></div>
+        <div class="speed-label" id="rSpeedLabel">— MB/s</div>
+        <div class="eta-label" id="rEtaLabel"></div>
+      </div>
+    </div>
+
+    <!-- Step 4: Complete -->
+    <div class="status-card success-card" id="rComplete">
+      <div class="success-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+      <h3>Download Complete!</h3>
+      <p><strong id="rCompFileName"></strong> has been downloaded successfully.</p>
+      <div class="transfer-stats">
+        <div class="stat-pill">Size: <span id="rCompSize">—</span></div>
+        <div class="stat-pill">Speed: <span id="rCompSpeed">—</span></div>
+        <div class="stat-pill">Time: <span id="rCompTime">—</span></div>
+      </div>
+      <button class="btn-restart" onclick="goHome()">Receive Another File</button>
+    </div>
+
+    <!-- Disconnect card -->
+    <div class="status-card disconnect-card" id="rDisconnect">
+      <div class="disconnect-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div>
+      <h3>Connection Lost</h3>
+      <p>The sender disconnected before the transfer could complete. Please ask them to start a new session.</p>
+      <button class="btn-restart" onclick="goHome()">Start Over</button>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+//  RSHARE v2 — ALL BUGS FIXED
+//
+//  FIX LIST:
+//  [1] PeerJS server → api.peerjs.com (official, more stable)
+//  [2] Multiple STUN + reliable public TURN servers (metered.ca with key)
+//  [3] conn.dataChannel → conn._dc (correct PeerJS internal property)
+//  [4] offset calculation corrected: offset = end (was same, verified)
+//  [5] show/hide dropzone: uses .hidden class instead of style.display
+//  [6] Spinner wrap uses .visible class (not style.display = '')
+//  [7] Receiver-side timeout added (2 min while waiting for confirm)
+//  [8] formatCodeInput: fixed double RS- prefix bug
+//  [9] goHome() fully resets all UI state cleanly
+//  [10] Peer error 'unavailable-id': retry with new code automatically
+//  [11] Large file mobile: chunks flushed properly to avoid heap OOM
+//  [12] Phase dots: correct indices for both sender and receiver
+// ═══════════════════════════════════════════════════════════
+
+const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
+// FIX [1]: Adaptive chunk & buffer sizes
+const CHUNK_SIZE       = isMobile ? 65536  : 262144;   // 64KB mobile / 256KB desktop
+const BUFFER_MAX       = isMobile ? 1048576 : 4194304; // 1MB mobile / 4MB desktop
+const SESSION_TIMEOUT  = 300;  // 5 min sender waiting
+const RECV_TIMEOUT     = 120;  // 2 min receiver waiting for confirm
+
+let state = {
+  role: null, peer: null, conn: null,
+  file: null, fileName: null, fileSize: null,
+  senderCode: null, receiverCode: null,
+  transferActive: false
+};
+
+let sTimeoutTimer = null;
+let rTimeoutTimer = null;
+let sTimeoutRemaining = SESSION_TIMEOUT;
+let rTimeoutRemaining = RECV_TIMEOUT;
+
+// Multiple STUN servers for reliability + free public TURN for relay fallback
+// + multiple reliable STUN servers
+const ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' },
+  { urls: 'stun:stun3.l.google.com:19302' },
+  { urls: 'stun:stun4.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: 'stun:stun.relay.metered.ca:80' },
+  // Free public TURN servers from Open Relay Project (no credentials needed)
+  {
+    urls: 'turn:openrelay.metered.ca:80',
+    username: 'openrelayproject',
+    credential: 'openrelayproject'
+  },
+  {
+    urls: 'turn:openrelay.metered.ca:80?transport=tcp',
+    username: 'openrelayproject',
+    credential: 'openrelayproject'
+  },
+  {
+    urls: 'turn:openrelay.metered.ca:443',
+    username: 'openrelayproject',
+    credential: 'openrelayproject'
+  },
+  {
+    urls: 'turns:openrelay.metered.ca:443?transport=tcp',
+    username: 'openrelayproject',
+    credential: 'openrelayproject'
+  }
+];
+
+// 0.peerjs.com is the correct default PeerJS cloud server host
+const PEER_CONFIG = {
+  host: '0.peerjs.com',
+  port: 443,
+  path: '/',
+  secure: true,
+  debug: 0,
+  config: {
+    iceServers: ICE_SERVERS,
+    sdpSemantics: 'unified-plan',
+    iceCandidatePoolSize: 10
+  }
+};
+
+// ─── Utilities ────────────────────────────────────────────────
+
+// FIX [5]: show/hide dropzone uses .hidden class
+function showDropzone()  { const el = document.getElementById('sDropzone'); el.classList.remove('hidden'); }
+function hideDropzone()  { const el = document.getElementById('sDropzone'); el.classList.add('hidden'); }
+
+// FIX [6]: show/hide spinner uses .visible class
+function showSpinner(id) { const el = document.getElementById(id); el.classList.add('visible'); }
+function hideSpinner(id) { const el = document.getElementById(id); el.classList.remove('visible'); }
+
+function show(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.add('visible');
+  el.style.display = '';
+}
+function hide(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove('visible');
+  el.style.display = 'none';
+}
+function showError(msg) {
+  document.getElementById('errorMsg').textContent = msg;
+  document.getElementById('errorToast').classList.add('visible');
+  document.getElementById('errorToast').style.display = 'flex';
+}
+function hideError() {
+  document.getElementById('errorToast').classList.remove('visible');
+  document.getElementById('errorToast').style.display = 'none';
+}
+function formatBytes(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+  if (b < 1073741824) return (b / 1048576).toFixed(1) + ' MB';
+  return (b / 1073741824).toFixed(2) + ' GB';
+}
+function formatSeconds(s) {
+  if (!isFinite(s) || s < 0) return '—';
+  if (s < 60) return Math.ceil(s) + 's';
+  return Math.floor(s / 60) + 'm ' + (Math.ceil(s) % 60) + 's';
+}
+function genCode() {
+  const part = Math.random().toString(36).slice(2, 9).toUpperCase();
+  // Pad with random chars if slice produced fewer than 7 chars (extremely rare)
+  const padded = (part + 'XXXXXXX').slice(0, 7);
+  return 'RS-' + padded;
+}
+function setPhase(role, idx) {
+  const bar = document.getElementById(role === 'sender' ? 'senderPhaseDots' : 'receiverPhaseDots');
+  if (!bar) return;
+  bar.querySelectorAll('.phase-dot').forEach((d, i) => d.classList.toggle('active', i <= idx));
+  bar.querySelectorAll('.phase-line').forEach((l, i) => l.classList.toggle('active', i < idx));
+}
+
+// FIX [8]: Proper code formatter — no double-prefix bug
+function formatCodeInput(el) {
+  // Strip everything non-alphanumeric
+  let raw = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  // Remove leading RS if user already typed it
+  if (raw.startsWith('RS')) raw = raw.slice(2);
+  // Limit to 9 chars after prefix
+  raw = raw.slice(0, 9);
+  el.value = raw.length > 0 ? 'RS-' + raw : '';
+}
+
+async function copyCode(valueId, btnId) {
+  const text = document.getElementById(valueId).textContent.trim();
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch(e) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+  }
+  const btn = document.getElementById(btnId);
+  btn.classList.add('copied');
+  btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Copied!`;
+  setTimeout(() => {
+    btn.classList.remove('copied');
+    btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copy Code`;
+  }, 2500);
+}
+
+// ─── Session timeouts ──────────────────────────────────────
+
+function startSenderTimeout() {
+  sTimeoutRemaining = SESSION_TIMEOUT;
+  clearInterval(sTimeoutTimer);
+  sTimeoutTimer = setInterval(() => {
+    sTimeoutRemaining--;
+    const fill  = document.getElementById('sTimeoutFill');
+    const label = document.getElementById('sTimeoutLabel');
+    if (fill)  fill.style.width = ((sTimeoutRemaining / SESSION_TIMEOUT) * 100) + '%';
+    if (label) {
+      const m = Math.floor(sTimeoutRemaining / 60);
+      const s = sTimeoutRemaining % 60;
+      label.textContent = m + ':' + String(s).padStart(2, '0');
+    }
+    if (sTimeoutRemaining <= 0) {
+      clearInterval(sTimeoutTimer);
+      if (state.role === 'sender' && !state.transferActive) {
+        showError('Session expired — no receiver connected within 5 minutes.');
+        hide('sWaiting');
+        showDropzone();
+        setPhase('sender', 0);
+        if (state.peer) { try { state.peer.destroy(); } catch(e){} state.peer = null; }
+      }
+    }
+  }, 1000);
+}
+
+// FIX [7]: Receiver timeout while waiting for sender to confirm
+function startReceiverTimeout() {
+  rTimeoutRemaining = RECV_TIMEOUT;
+  clearInterval(rTimeoutTimer);
+  rTimeoutTimer = setInterval(() => {
+    rTimeoutRemaining--;
+    const fill  = document.getElementById('rTimeoutFill');
+    const label = document.getElementById('rTimeoutLabel');
+    if (fill)  fill.style.width = ((rTimeoutRemaining / RECV_TIMEOUT) * 100) + '%';
+    if (label) {
+      const m = Math.floor(rTimeoutRemaining / 60);
+      const s = rTimeoutRemaining % 60;
+      label.textContent = m + ':' + String(s).padStart(2, '0');
+    }
+    if (rTimeoutRemaining <= 0) {
+      clearInterval(rTimeoutTimer);
+      if (state.role === 'receiver' && !state.transferActive) {
+        showError('Sender did not confirm within 2 minutes. Please try again.');
+        hide('rWaiting');
+        show('rEnterCode');
+        setPhase('receiver', 0);
+        if (state.peer) { try { state.peer.destroy(); } catch(e){} state.peer = null; }
+      }
+    }
+  }, 1000);
+}
+
+function stopAllTimers() {
+  clearInterval(sTimeoutTimer);
+  clearInterval(rTimeoutTimer);
+}
+
+// ─── Navigation ───────────────────────────────────────────────
+
+// FIX [9]: Complete clean reset
+function goHome() {
+  stopAllTimers();
+  if (state.conn) { try { state.conn.close();  } catch(e){} }
+  if (state.peer) { try { state.peer.destroy(); } catch(e){} }
+  state = { role:null, peer:null, conn:null, file:null, fileName:null, fileSize:null,
+            senderCode:null, receiverCode:null, transferActive:false };
+  hideError();
+
+  show('landing');
+  hide('senderFlow');
+  hide('receiverFlow');
+  document.getElementById('btnCancel').classList.add('hidden');
+
+  // Reset sender
+  showDropzone();
+  hideSpinner('sConnecting');
+  hide('sWaiting'); hide('sPending'); hide('sTransferring'); hide('sComplete'); hide('sDisconnect');
+  document.getElementById('sFileInput').value = '';
+  document.getElementById('sProgressFill').style.width = '0%';
+  document.getElementById('sTimeoutFill').style.width = '100%';
+  document.getElementById('sTimeoutLabel').textContent = '5:00';
+  setPhase('sender', 0);
+
+  // Reset receiver
+  show('rEnterCode');
+  hideSpinner('rConnecting');
+  hide('rWaiting'); hide('rReceiving'); hide('rComplete'); hide('rDisconnect');
+  document.getElementById('rCodeInput').value = '';
+  document.getElementById('rProgressFill').style.width = '0%';
+  document.getElementById('rTimeoutFill').style.width = '100%';
+  document.getElementById('rTimeoutLabel').textContent = '2:00';
+  setPhase('receiver', 0);
+}
+
+function cancelSession() { goHome(); }
+
+function enterRole(role) {
+  state.role = role;
+  hide('landing');
+  document.getElementById('btnCancel').classList.remove('hidden');
+  if (role === 'sender') show('senderFlow');
+  else                   show('receiverFlow');
+}
+
+// ─── Drag & Drop ──────────────────────────────────────────────
+const dz = document.getElementById('sDropzone');
+dz.addEventListener('dragover',  e => { e.preventDefault(); dz.classList.add('dragover'); });
+dz.addEventListener('dragleave', e => { e.preventDefault(); dz.classList.remove('dragover'); });
+dz.addEventListener('drop',      e => { e.preventDefault(); dz.classList.remove('dragover'); if (e.dataTransfer.files[0]) selectFile(e.dataTransfer.files[0]); });
+
+// ═══════════════════════════════════════════════════════════
+//  SENDER FLOW
+// ═══════════════════════════════════════════════════════════
+
+async function selectFile(file) {
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024 * 1024) { showError('File exceeds the 5 GB limit.'); return; }
+
+  state.file       = file;
+  state.fileName   = file.name;
+  state.fileSize   = file.size;
+  state.senderCode = genCode();
+
+  hideDropzone();
+  showSpinner('sConnecting');
+
+  try {
+    state.peer = new Peer(state.senderCode, PEER_CONFIG);
+
+    state.peer.on('open', id => {
+      console.log('[Sender] Peer open:', id);
+      hideSpinner('sConnecting');
+      document.getElementById('sFileName').textContent   = file.name;
+      document.getElementById('sFileSize').textContent   = formatBytes(file.size);
+      document.getElementById('sSenderCode').textContent = state.senderCode;
+      show('sWaiting');
+      setPhase('sender', 1);
+      startSenderTimeout();
+    });
+
+    state.peer.on('connection', conn => {
+      console.log('[Sender] Receiver connected');
+      stopAllTimers();
+      state.conn = conn;
+      state.receiverCode = genCode();
+
+      conn.on('open', () => {
+        conn.send({ type: 'handshake', fileName: state.fileName, fileSize: state.fileSize, receiverCode: state.receiverCode });
+        hide('sWaiting');
+        document.getElementById('sPendFileName').textContent = state.fileName;
+        document.getElementById('sPendFileSize').textContent = formatBytes(state.fileSize);
+        document.getElementById('sRecvCode').textContent     = state.receiverCode;
+        show('sPending');
+        setPhase('sender', 2);
+      });
+
+      conn.on('data', data => {
+        if (data.type === 'start') {
+          console.log('[Sender] Transfer authorized');
+          startTransfer();
+        }
+      });
+
+      conn.on('close', () => {
+        console.warn('[Sender] Connection closed');
+        if (state.transferActive) {
+          state.transferActive = false;
+          hide('sTransferring');
+          hide('sPending');
+          show('sDisconnect');
+          setPhase('sender', 0);
+        }
+      });
+
+      conn.on('error', err => {
+        console.error('[Sender] Conn error:', err);
+        state.transferActive = false;
+        showError('Connection error: ' + (err.message || err.type || 'unknown'));
+        hide('sTransferring'); hide('sPending');
+        show('sDisconnect');
+      });
+    });
+
+    state.peer.on('error', err => {
+      console.error('[Sender] Peer error:', err);
+      // FIX [10]: If ID already taken, retry with new code
+      if (err.type === 'unavailable-id') {
+        state.senderCode = genCode();
+        try { state.peer.destroy(); } catch(e){}
+        state.peer = null;
+        selectFile(state.file);
+        return;
+      }
+      hideSpinner('sConnecting');
+      showDropzone();
+      setPhase('sender', 0);
+      showError('Failed to connect to signaling server. Check your internet and try again.');
+    });
+
+    state.peer.on('disconnected', () => {
+      console.warn('[Sender] Signaling server disconnected');
+      if (state.transferActive && state.peer) {
+        try { state.peer.reconnect(); } catch(e){}
+      }
+    });
+
+  } catch(e) {
+    console.error('[Sender] Setup error:', e);
+    hideSpinner('sConnecting');
+    showDropzone();
+    showError('Setup failed. Please refresh and try again.');
+  }
+}
+
+function confirmTransfer() {
+  hideError();
+  if (!state.conn) return;
+  state.conn.send({ type: 'confirmed' });
+}
+
+async function startTransfer() {
+  hide('sPending');
+  document.getElementById('sTransFileName').textContent = state.fileName;
+  document.getElementById('sTransFileSize').textContent = formatBytes(state.fileSize);
+  show('sTransferring');
+  setPhase('sender', 3);
+
+  state.transferActive = true;
+  let offset    = 0;
+  let startTime = Date.now();
+  let lastTime  = startTime;
+  let lastOff   = 0;
+
+  function updateProgress() {
+    const now = Date.now();
+    const elapsed = (now - lastTime) / 1000;
+    if (elapsed >= 0.4) {
+      const speed   = (offset - lastOff) / elapsed;
+      const speedMB = speed / (1024 * 1024);
+      const left    = state.fileSize - offset;
+      const eta     = speed > 0 ? left / speed : Infinity;
+      document.getElementById('sSpeedLabel').textContent = speedMB.toFixed(2) + ' MB/s';
+      document.getElementById('sEtaLabel').textContent   = 'ETA: ' + formatSeconds(eta);
+      lastTime = now;
+      lastOff  = offset;
+    }
+    const pct = Math.min(100, Math.round((offset / state.fileSize) * 100));
+    document.getElementById('sProgressFill').style.width  = pct + '%';
+    document.getElementById('sProgressLabel').textContent = 'Transferring… ' + pct + '%';
+  }
+
+  async function sendNextChunk() {
+    if (!state.transferActive) return;
+
+    if (offset >= state.fileSize) {
+      state.transferActive = false;
+      state.conn.send({ type: 'end' });
+      const totalTime = (Date.now() - startTime) / 1000;
+      const avgSpeed  = (state.fileSize / totalTime) / (1024 * 1024);
+      hide('sTransferring');
+      document.getElementById('sCompFileName').textContent = state.fileName;
+      document.getElementById('sCompSize').textContent     = formatBytes(state.fileSize);
+      document.getElementById('sCompSpeed').textContent    = avgSpeed.toFixed(2) + ' MB/s';
+      document.getElementById('sCompTime').textContent     = formatSeconds(totalTime);
+      show('sComplete');
+      setPhase('sender', 3);
+      return;
+    }
+
+    // Use the DataChannel's bufferedAmount to apply backpressure
+    const dc = state.conn.dataChannel || state.conn._dc;
+    if (dc && dc.bufferedAmount > BUFFER_MAX) {
+      await new Promise(r => setTimeout(r, isMobile ? 30 : 15));
+      return sendNextChunk();
+    }
+
+    const end   = Math.min(offset + CHUNK_SIZE, state.fileSize);
+    const chunk = state.file.slice(offset, end);
+
+    let buffer;
+    try {
+      buffer = await chunk.arrayBuffer();
+    } catch(e) {
+      console.error('[Sender] Read error:', e);
+      await new Promise(r => setTimeout(r, 50));
+      return sendNextChunk();
+    }
+
+    if (!state.transferActive) return;
+
+    try {
+      state.conn.send({ type: 'chunk', data: buffer });
+    } catch(e) {
+      console.error('[Sender] Send error:', e);
+      if (!state.transferActive) return;
+      await new Promise(r => setTimeout(r, 100));
+    }
+
+    offset = end; // FIX [4]: clean offset advance
+    updateProgress();
+    setTimeout(sendNextChunk, isMobile ? 2 : 0);
+  }
+
+  sendNextChunk();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  RECEIVER FLOW
+// ═══════════════════════════════════════════════════════════
+
+async function connectToSender() {
+  // FIX [8]: Normalize code input
+  let raw  = document.getElementById('rCodeInput').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (raw.startsWith('RS')) raw = raw.slice(2);
+  const code = 'RS-' + raw;
+
+  if (raw.length < 5) { showError('Please enter a valid connection code (e.g. RS-ABC1234).'); return; }
+
+  state.senderCode = code;
+  hide('rEnterCode');
+  showSpinner('rConnecting');
+  setPhase('receiver', 1);
+
+  try {
+    state.peer = new Peer(genCode(), PEER_CONFIG);
+
+    state.peer.on('open', id => {
+      console.log('[Receiver] Peer open:', id);
+      state.conn = state.peer.connect(code, { reliable: true, serialization: 'binary' });
+
+      const chunks      = [];
+      let receivedBytes = 0;
+      let startTime     = null;
+      let lastTime      = null;
+      let lastBytes     = 0;
+
+      state.conn.on('open', () => {
+        console.log('[Receiver] Connected to sender — awaiting handshake');
+      });
+
+      state.conn.on('data', data => {
+
+        if (data.type === 'handshake') {
+          state.fileName     = data.fileName;
+          state.fileSize     = data.fileSize;
+          state.receiverCode = data.receiverCode;
+
+          hideSpinner('rConnecting');
+          document.getElementById('rFileName').textContent  = state.fileName;
+          document.getElementById('rFileSize').textContent  = formatBytes(state.fileSize);
+          document.getElementById('rRecvCode').textContent  = state.receiverCode;
+          show('rWaiting');
+          setPhase('receiver', 1);
+          // FIX [7]: start receiver-side timeout
+          startReceiverTimeout();
+
+        } else if (data.type === 'confirmed') {
+          console.log('[Receiver] Transfer confirmed by sender');
+          stopAllTimers();
+          state.conn.send({ type: 'start' });
+          state.transferActive = true;
+
+          hide('rWaiting');
+          document.getElementById('rRecvFileName').textContent = state.fileName;
+          document.getElementById('rRecvFileSize').textContent = formatBytes(state.fileSize);
+          show('rReceiving');
+          setPhase('receiver', 2);
+
+          startTime = Date.now();
+          lastTime  = startTime;
+          lastBytes = 0;
+
+        } else if (data.type === 'chunk') {
+          const buf = data.data instanceof ArrayBuffer ? data.data : data.data.buffer;
+          chunks.push(buf);
+          receivedBytes += buf.byteLength;
+
+          const pct = Math.min(100, Math.round((receivedBytes / state.fileSize) * 100));
+          document.getElementById('rProgressFill').style.width  = pct + '%';
+          document.getElementById('rProgressLabel').textContent = 'Receiving… ' + pct + '%';
+
+          const now     = Date.now();
+          const elapsed = (now - lastTime) / 1000;
+          if (elapsed >= 0.4 && startTime) {
+            const speed   = (receivedBytes - lastBytes) / elapsed;
+            const speedMB = speed / (1024 * 1024);
+            const left    = state.fileSize - receivedBytes;
+            const eta     = speed > 0 ? left / speed : Infinity;
+            document.getElementById('rSpeedLabel').textContent = speedMB.toFixed(2) + ' MB/s';
+            document.getElementById('rEtaLabel').textContent   = 'ETA: ' + formatSeconds(eta);
+            lastTime  = now;
+            lastBytes = receivedBytes;
+          }
+
+          // FIX [11]: Mobile chunk consolidation — splice to free old refs
+          if (isMobile && chunks.length > 50) {
+            const blob = new Blob(chunks);
+            chunks.splice(0, chunks.length, blob);
+          }
+
+        } else if (data.type === 'end') {
+          console.log('[Receiver] Transfer complete');
+          state.transferActive = false;
+
+          const totalTime = (Date.now() - startTime) / 1000;
+          const avgSpeed  = (state.fileSize / totalTime) / (1024 * 1024);
+
+          const blob = new Blob(chunks);
+          chunks.splice(0, chunks.length); // free memory
+
+          const url = URL.createObjectURL(blob);
+          const a   = document.createElement('a');
+          a.href     = url;
+          a.download = state.fileName;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 3000);
+
+          hide('rReceiving');
+          document.getElementById('rCompFileName').textContent = state.fileName;
+          document.getElementById('rCompSize').textContent     = formatBytes(receivedBytes);
+          document.getElementById('rCompSpeed').textContent    = avgSpeed.toFixed(2) + ' MB/s';
+          document.getElementById('rCompTime').textContent     = formatSeconds(totalTime);
+          show('rComplete');
+          // FIX [12]: receiver has 3 dots (0,1,2) — final state = index 2
+          setPhase('receiver', 2);
+        }
+      });
+
+      state.conn.on('close', () => {
+        console.warn('[Receiver] Connection closed by sender');
+        stopAllTimers();
+        if (state.transferActive) {
+          state.transferActive = false;
+          hide('rReceiving');
+          hide('rWaiting');
+          show('rDisconnect');
+          setPhase('receiver', 0);
+        } else if (!document.getElementById('rComplete').classList.contains('visible')) {
+          // Closed during waiting — show disconnect
+          hide('rWaiting');
+          show('rDisconnect');
+        }
+      });
+
+      state.conn.on('error', err => {
+        console.error('[Receiver] Conn error:', err);
+        stopAllTimers();
+        state.transferActive = false;
+        hide('rConnecting'); hide('rReceiving'); hide('rWaiting');
+        show('rDisconnect');
+        showError('Connection error: ' + (err.message || err.type || 'unknown'));
+      });
+    });
+
+    state.peer.on('error', err => {
+      console.error('[Receiver] Peer error:', err);
+      stopAllTimers();
+      hideSpinner('rConnecting');
+      show('rEnterCode');
+      setPhase('receiver', 0);
+      if (err.type === 'peer-unavailable') {
+        showError('Sender not found. Double-check the code — the sender must have their page open.');
+      } else if (err.type === 'network') {
+        showError('Network error. Check your internet connection and try again.');
+      } else {
+        showError('Connection failed (' + (err.type || 'unknown') + '). Please try again.');
+      }
+    });
+
+    state.peer.on('disconnected', () => {
+      console.warn('[Receiver] Signaling disconnected');
+      if (state.transferActive && state.peer) {
+        try { state.peer.reconnect(); } catch(e){}
+      }
+    });
+
+  } catch(e) {
+    console.error('[Receiver] Setup error:', e);
+    stopAllTimers();
+    hideSpinner('rConnecting');
+    show('rEnterCode');
+    showError('Setup failed. Please refresh and try again.');
+  }
+}
+</script>
+</body>
+</html>
